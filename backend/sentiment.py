@@ -1,18 +1,22 @@
-from transformers import pipeline
-
-model = pipeline(
-    "sentiment-analysis",
-    framework="pt"
-)
+from textblob import TextBlob
 
 def analyze_sentiment(text):
-    result = model(text)[0]
-    label = result["label"].lower()
-    if "neg" in label:
-        label = "negative"
-    elif "pos" in label:
+    """
+    Analyze sentiment using TextBlob (rule-based, no model download)
+    Returns: (label, confidence_score)
+    """
+    blob = TextBlob(text)
+    polarity = blob.sentiment.polarity  # Range: -1 to 1
+    
+    # Convert polarity to label
+    if polarity > 0.1:
         label = "positive"
+    elif polarity < -0.1:
+        label = "negative"
     else:
         label = "neutral"
-
-    return label, float(result["score"])
+    
+    # Convert polarity to confidence score (0-1 range)
+    confidence = abs(polarity)
+    
+    return label, float(confidence)

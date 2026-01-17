@@ -1,8 +1,21 @@
 import { useEffect, useState } from "react";
-import { api } from "./api";
-import {
-  LineChart, Line, XAxis, YAxis, Tooltip, Legend, ResponsiveContainer,
-} from "recharts";
+import { LineChart, Line, XAxis, YAxis, Tooltip, Legend, ResponsiveContainer } from "recharts";
+
+// Replace this with your actual API import
+const api = {
+  get: async (url) => {
+    const response = await fetch(`http://localhost:8000${url}`);
+    return { data: await response.json() };
+  },
+  post: async (url, data) => {
+    const response = await fetch(`http://localhost:8000${url}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data)
+    });
+    return { data: await response.json() };
+  }
+};
 
 export default function Dashboard() {
   const [summary, setSummary] = useState({});
@@ -26,29 +39,23 @@ export default function Dashboard() {
         negative: v.negative || 0
       }));
       setTimeline(data);
-    });
+    }).catch(err => console.error(err));
 
-    api.get("/dashboard/posts").then(res => setPosts(res.data));
-    
-    api.get("/incidents").then(res => setIncidents(res.data));
-    
-    api.get("/dashboard/keywords").then(res => setKeywords(res.data.keywords || []));
+    api.get("/dashboard/posts").then(res => setPosts(res.data)).catch(err => console.error(err));
+    api.get("/incidents").then(res => setIncidents(res.data)).catch(err => console.error(err));
+    api.get("/dashboard/keywords").then(res => setKeywords(res.data.keywords || [])).catch(err => console.error(err));
   };
 
   useEffect(() => {
     loadData();
-    const interval = setInterval(loadData, 5000); // Refresh every 5s
+    const interval = setInterval(loadData, 5000);
     return () => clearInterval(interval);
   }, []);
 
   const handleIngestPost = async () => {
     if (!newPostText.trim()) return;
-    
     try {
-      await api.post("/ingest", {
-        text: newPostText,
-        source: newPostSource
-      });
+      await api.post("/ingest", { text: newPostText, source: newPostSource });
       setNewPostText("");
       loadData();
     } catch (error) {
@@ -58,12 +65,8 @@ export default function Dashboard() {
 
   const handleAddComment = async (incidentId) => {
     if (!newComment.trim()) return;
-    
     try {
-      await api.post(`/incidents/${incidentId}/comment`, {
-        user: userName,
-        comment: newComment
-      });
+      await api.post(`/incidents/${incidentId}/comment`, { user: userName, comment: newComment });
       setNewComment("");
       loadData();
     } catch (error) {
@@ -91,299 +94,520 @@ export default function Dashboard() {
   };
 
   const getSeverityColor = (severity) => {
-    if (severity >= 50) return "#e74c3c"; // Red
-    if (severity >= 25) return "#f39c12"; // Orange
-    return "#f1c40f"; // Yellow
+    if (severity >= 50) return "#ef4444";
+    if (severity >= 25) return "#f59e0b";
+    return "#fbbf24";
   };
 
   return (
-    <div style={{ padding: 20, fontFamily: "Arial, sans-serif", maxWidth: 1400, margin: "0 auto" }}>
-      <h1 style={{ color: "#2c3e50" }}>🔍 Social Sentiment Monitor</h1>
-      <p style={{ color: "#7f8c8d" }}>Real-time AI-powered sentiment analysis for BrandX</p>
-
-      {/* Ingest New Post */}
-      <div style={{ 
-        background: "#ecf0f1", 
-        padding: 20, 
-        borderRadius: 8, 
-        marginBottom: 20 
-      }}>
-        <h3>📝 Ingest New Post</h3>
-        <div style={{ display: "flex", gap: 10 }}>
-          <input
-            type="text"
-            placeholder="Enter post text mentioning BrandX..."
-            value={newPostText}
-            onChange={(e) => setNewPostText(e.target.value)}
-            style={{ flex: 1, padding: 10, borderRadius: 4, border: "1px solid #bdc3c7" }}
-          />
-          <select 
-            value={newPostSource}
-            onChange={(e) => setNewPostSource(e.target.value)}
-            style={{ padding: 10, borderRadius: 4, border: "1px solid #bdc3c7" }}
-          >
-            <option>Twitter</option>
-            <option>Reddit</option>
-            <option>Facebook</option>
-            <option>Instagram</option>
-          </select>
-          <button 
-            onClick={handleIngestPost}
-            style={{ 
-              padding: "10px 20px", 
-              background: "#3498db", 
-              color: "white", 
-              border: "none", 
-              borderRadius: 4,
-              cursor: "pointer"
-            }}
-          >
-            Submit
-          </button>
-        </div>
-      </div>
-
-      {/* Overview Stats */}
-      <div style={{ 
-        display: "grid", 
-        gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", 
-        gap: 20, 
-        marginBottom: 30 
-      }}>
-        <div style={{ background: "#2ecc71", color: "white", padding: 20, borderRadius: 8 }}>
-          <h3>Positive</h3>
-          <p style={{ fontSize: 32, margin: 0 }}>{summary.positive || 0}</p>
-        </div>
-        <div style={{ background: "#f1c40f", color: "white", padding: 20, borderRadius: 8 }}>
-          <h3>Neutral</h3>
-          <p style={{ fontSize: 32, margin: 0 }}>{summary.neutral || 0}</p>
-        </div>
-        <div style={{ background: "#e74c3c", color: "white", padding: 20, borderRadius: 8 }}>
-          <h3>Negative</h3>
-          <p style={{ fontSize: 32, margin: 0 }}>{summary.negative || 0}</p>
-        </div>
-        <div style={{ background: "#9b59b6", color: "white", padding: 20, borderRadius: 8 }}>
-          <h3>Total Posts</h3>
-          <p style={{ fontSize: 32, margin: 0 }}>
-            {(summary.positive || 0) + (summary.neutral || 0) + (summary.negative || 0)}
-          </p>
-        </div>
-      </div>
-
-      {/* Sentiment Trend Chart */}
-      <div style={{ background: "white", padding: 20, borderRadius: 8, marginBottom: 30, boxShadow: "0 2px 4px rgba(0,0,0,0.1)" }}>
-        <h3>📊 Sentiment Trends Over Time</h3>
-        <ResponsiveContainer width="100%" height={300}>
-          <LineChart data={timeline}>
-            <XAxis dataKey="time" />
-            <YAxis />
-            <Tooltip />
-            <Legend />
-            <Line dataKey="positive" stroke="#2ecc71" strokeWidth={2} />
-            <Line dataKey="neutral" stroke="#f1c40f" strokeWidth={2} />
-            <Line dataKey="negative" stroke="#e74c3c" strokeWidth={2} />
-          </LineChart>
-        </ResponsiveContainer>
-      </div>
-
-      {/* Trending Keywords */}
-      {keywords.length > 0 && (
-        <div style={{ background: "white", padding: 20, borderRadius: 8, marginBottom: 30, boxShadow: "0 2px 4px rgba(0,0,0,0.1)" }}>
-          <h3>🔥 Trending Keywords (Negative Posts)</h3>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
-            {keywords.map((kw, i) => (
-              <span 
-                key={i} 
-                style={{ 
-                  background: "#e74c3c", 
-                  color: "white", 
-                  padding: "5px 15px", 
-                  borderRadius: 20,
-                  fontSize: 14
-                }}
-              >
-                {kw}
-              </span>
-            ))}
+    <div style={{ 
+      minHeight: "100vh", 
+      background: "linear-gradient(135deg, #667eea 0%, #764ba2 100%)",
+      padding: 20
+    }}>
+      <div style={{ maxWidth: 1400, margin: "0 auto" }}>
+        {/* Header */}
+        <div style={{ 
+          background: "rgba(255,255,255,0.95)", 
+          backdropFilter: "blur(10px)",
+          borderRadius: 20, 
+          padding: "30px 40px",
+          marginBottom: 24,
+          boxShadow: "0 20px 60px rgba(0,0,0,0.3)"
+        }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <div>
+              <h1 style={{ 
+                margin: 0, 
+                fontSize: 42, 
+                fontWeight: 800,
+                background: "linear-gradient(135deg, #667eea 0%, #764ba2 100%)",
+                WebkitBackgroundClip: "text",
+                WebkitTextFillColor: "transparent",
+                fontFamily: "system-ui, -apple-system, sans-serif"
+              }}>
+                🔍 Social Sentiment Monitor
+              </h1>
+              <p style={{ margin: "8px 0 0", color: "#64748b", fontSize: 16 }}>
+                Real-time AI-powered sentiment analysis for BrandX
+              </p>
+            </div>
+            <div style={{ 
+              background: "linear-gradient(135deg, #10b981 0%, #059669 100%)",
+              color: "white",
+              padding: "12px 24px",
+              borderRadius: 12,
+              fontSize: 14,
+              fontWeight: 600,
+              boxShadow: "0 4px 15px rgba(16,185,129,0.4)",
+              display: "flex",
+              alignItems: "center",
+              gap: 8
+            }}>
+              <span style={{ 
+                width: 8, 
+                height: 8, 
+                background: "white", 
+                borderRadius: "50%",
+                animation: "pulse 2s infinite"
+              }}></span>
+              Live Monitoring
+            </div>
           </div>
         </div>
-      )}
 
-      {/* Incidents Section */}
-      <div style={{ background: "white", padding: 20, borderRadius: 8, marginBottom: 30, boxShadow: "0 2px 4px rgba(0,0,0,0.1)" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <h3>🚨 Detected Incidents ({incidents.length})</h3>
-          <button 
-            onClick={handleDetectIncidents}
-            style={{ 
-              padding: "10px 20px", 
-              background: "#e67e22", 
-              color: "white", 
-              border: "none", 
-              borderRadius: 4,
-              cursor: "pointer"
-            }}
-          >
-            🔍 Detect New Incidents
-          </button>
+        {/* Ingest New Post */}
+        <div style={{ 
+          background: "rgba(255,255,255,0.95)", 
+          backdropFilter: "blur(10px)",
+          padding: 30, 
+          borderRadius: 20, 
+          marginBottom: 24,
+          boxShadow: "0 10px 40px rgba(0,0,0,0.2)"
+        }}>
+          <h3 style={{ margin: "0 0 20px", fontSize: 20, fontWeight: 700, color: "#1e293b" }}>
+            📝 Ingest New Post
+          </h3>
+          <div style={{ display: "flex", gap: 12 }}>
+            <input
+              type="text"
+              placeholder="Enter post text mentioning BrandX..."
+              value={newPostText}
+              onChange={(e) => setNewPostText(e.target.value)}
+              style={{ 
+                flex: 1, 
+                padding: "14px 18px", 
+                borderRadius: 12, 
+                border: "2px solid #e2e8f0",
+                fontSize: 15,
+                outline: "none",
+                transition: "all 0.3s ease",
+                fontFamily: "system-ui, -apple-system, sans-serif"
+              }}
+            />
+            <select 
+              value={newPostSource}
+              onChange={(e) => setNewPostSource(e.target.value)}
+              style={{ 
+                padding: "14px 18px", 
+                borderRadius: 12, 
+                border: "2px solid #e2e8f0",
+                fontSize: 15,
+                outline: "none",
+                cursor: "pointer",
+                fontFamily: "system-ui, -apple-system, sans-serif",
+                background: "white"
+              }}
+            >
+              <option>Twitter</option>
+              <option>Reddit</option>
+              <option>Facebook</option>
+              <option>Instagram</option>
+            </select>
+            <button 
+              onClick={handleIngestPost}
+              style={{ 
+                padding: "14px 32px",
+                background: "linear-gradient(135deg, #667eea 0%, #764ba2 100%)",
+                color: "white", 
+                border: "none", 
+                borderRadius: 12,
+                cursor: "pointer",
+                fontWeight: 600,
+                fontSize: 15,
+                boxShadow: "0 4px 15px rgba(102,126,234,0.4)",
+                transition: "transform 0.2s ease",
+                fontFamily: "system-ui, -apple-system, sans-serif"
+              }}
+            >
+              Submit
+            </button>
+          </div>
         </div>
-        
-        {incidents.length === 0 ? (
-          <p style={{ color: "#7f8c8d" }}>No incidents detected yet. Good news! 🎉</p>
-        ) : (
-          <div style={{ marginTop: 20 }}>
-            {incidents.map((inc) => (
-              <div 
-                key={inc.id} 
-                style={{ 
-                  border: `3px solid ${getSeverityColor(inc.severity)}`,
-                  borderRadius: 8,
-                  padding: 15,
-                  marginBottom: 15,
-                  background: inc.status === "closed" ? "#ecf0f1" : "white"
+
+        {/* Overview Stats */}
+        <div style={{ 
+          display: "grid", 
+          gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", 
+          gap: 20, 
+          marginBottom: 24 
+        }}>
+          <div style={{ 
+            background: "linear-gradient(135deg, #10b981 0%, #059669 100%)",
+            color: "white", 
+            padding: 30, 
+            borderRadius: 20,
+            boxShadow: "0 10px 40px rgba(16,185,129,0.3)",
+            position: "relative",
+            overflow: "hidden"
+          }}>
+            <div style={{ position: "absolute", top: -10, right: -10, fontSize: 80, opacity: 0.15 }}>😊</div>
+            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 600, opacity: 0.9 }}>Positive</h3>
+            <p style={{ fontSize: 48, fontWeight: 800, margin: "10px 0 5px" }}>{summary.positive || 0}</p>
+            <div style={{ fontSize: 13, opacity: 0.8 }}>
+              {((summary.positive || 0) + (summary.neutral || 0) + (summary.negative || 0)) > 0 
+                ? `${(((summary.positive || 0) / ((summary.positive || 0) + (summary.neutral || 0) + (summary.negative || 0))) * 100).toFixed(1)}% of total`
+                : "0% of total"}
+            </div>
+          </div>
+
+          <div style={{ 
+            background: "linear-gradient(135deg, #fbbf24 0%, #f59e0b 100%)",
+            color: "white", 
+            padding: 30, 
+            borderRadius: 20,
+            boxShadow: "0 10px 40px rgba(251,191,36,0.3)",
+            position: "relative",
+            overflow: "hidden"
+          }}>
+            <div style={{ position: "absolute", top: -10, right: -10, fontSize: 80, opacity: 0.15 }}>😐</div>
+            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 600, opacity: 0.9 }}>Neutral</h3>
+            <p style={{ fontSize: 48, fontWeight: 800, margin: "10px 0 5px" }}>{summary.neutral || 0}</p>
+            <div style={{ fontSize: 13, opacity: 0.8 }}>
+              {((summary.positive || 0) + (summary.neutral || 0) + (summary.negative || 0)) > 0 
+                ? `${(((summary.neutral || 0) / ((summary.positive || 0) + (summary.neutral || 0) + (summary.negative || 0))) * 100).toFixed(1)}% of total`
+                : "0% of total"}
+            </div>
+          </div>
+
+          <div style={{ 
+            background: "linear-gradient(135deg, #ef4444 0%, #dc2626 100%)",
+            color: "white", 
+            padding: 30, 
+            borderRadius: 20,
+            boxShadow: "0 10px 40px rgba(239,68,68,0.3)",
+            position: "relative",
+            overflow: "hidden"
+          }}>
+            <div style={{ position: "absolute", top: -10, right: -10, fontSize: 80, opacity: 0.15 }}>😞</div>
+            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 600, opacity: 0.9 }}>Negative</h3>
+            <p style={{ fontSize: 48, fontWeight: 800, margin: "10px 0 5px" }}>{summary.negative || 0}</p>
+            <div style={{ fontSize: 13, opacity: 0.8 }}>
+              {((summary.positive || 0) + (summary.neutral || 0) + (summary.negative || 0)) > 0 
+                ? `${(((summary.negative || 0) / ((summary.positive || 0) + (summary.neutral || 0) + (summary.negative || 0))) * 100).toFixed(1)}% of total`
+                : "0% of total"}
+            </div>
+          </div>
+
+          <div style={{ 
+            background: "linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%)",
+            color: "white", 
+            padding: 30, 
+            borderRadius: 20,
+            boxShadow: "0 10px 40px rgba(139,92,246,0.3)",
+            position: "relative",
+            overflow: "hidden"
+          }}>
+            <div style={{ position: "absolute", top: -10, right: -10, fontSize: 80, opacity: 0.15 }}>📊</div>
+            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 600, opacity: 0.9 }}>Total Posts</h3>
+            <p style={{ fontSize: 48, fontWeight: 800, margin: "10px 0 5px" }}>
+              {(summary.positive || 0) + (summary.neutral || 0) + (summary.negative || 0)}
+            </p>
+            <div style={{ fontSize: 13, opacity: 0.8 }}>Monitored in real-time</div>
+          </div>
+        </div>
+
+        {/* Sentiment Trend Chart */}
+        <div style={{ 
+          background: "rgba(255,255,255,0.95)", 
+          padding: 30, 
+          borderRadius: 20, 
+          marginBottom: 24, 
+          boxShadow: "0 10px 40px rgba(0,0,0,0.2)" 
+        }}>
+          <h3 style={{ margin: "0 0 24px", fontSize: 22, fontWeight: 700, color: "#1e293b" }}>
+            📊 Sentiment Trends Over Time
+          </h3>
+          <ResponsiveContainer width="100%" height={320}>
+            <LineChart data={timeline}>
+              <XAxis dataKey="time" stroke="#94a3b8" style={{ fontSize: 12 }} />
+              <YAxis stroke="#94a3b8" style={{ fontSize: 12 }} />
+              <Tooltip 
+                contentStyle={{ 
+                  background: "rgba(255,255,255,0.98)", 
+                  border: "none", 
+                  borderRadius: 12,
+                  boxShadow: "0 8px 24px rgba(0,0,0,0.15)",
+                  padding: 12
                 }}
-              >
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "start" }}>
-                  <div>
-                    <h4 style={{ margin: 0, color: getSeverityColor(inc.severity) }}>
-                      Severity: {inc.severity} | Volume: {inc.negative_volume} negative posts
-                    </h4>
-                    <p style={{ fontSize: 12, color: "#7f8c8d", margin: "5px 0" }}>
-                      Detected: {new Date(inc.detected_at).toLocaleString()} | Status: {inc.status.toUpperCase()}
-                    </p>
-                  </div>
-                  {inc.status === "open" && (
-                    <button 
-                      onClick={() => handleCloseIncident(inc.id)}
-                      style={{ 
-                        padding: "5px 15px", 
-                        background: "#27ae60", 
-                        color: "white", 
-                        border: "none", 
-                        borderRadius: 4,
-                        cursor: "pointer",
-                        fontSize: 12
-                      }}
-                    >
-                      ✓ Close
-                    </button>
-                  )}
-                </div>
+              />
+              <Legend wrapperStyle={{ paddingTop: 20 }} />
+              <Line dataKey="positive" stroke="#10b981" strokeWidth={3} dot={{ r: 5, fill: "#10b981" }} activeDot={{ r: 7 }} />
+              <Line dataKey="neutral" stroke="#fbbf24" strokeWidth={3} dot={{ r: 5, fill: "#fbbf24" }} activeDot={{ r: 7 }} />
+              <Line dataKey="negative" stroke="#ef4444" strokeWidth={3} dot={{ r: 5, fill: "#ef4444" }} activeDot={{ r: 7 }} />
+            </LineChart>
+          </ResponsiveContainer>
+        </div>
 
-                {/* Sample Posts */}
-                {inc.sample_posts && inc.sample_posts.length > 0 && (
-                  <div style={{ marginTop: 10 }}>
-                    <strong>Sample Posts:</strong>
-                    <ul style={{ margin: "5px 0", paddingLeft: 20 }}>
-                      {inc.sample_posts.slice(0, 3).map((post) => (
-                        <li key={post.id} style={{ fontSize: 13, color: "#34495e", marginBottom: 5 }}>
-                          "{post.text}"
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-
-                {/* Comments */}
-                {inc.comments && inc.comments.length > 0 && (
-                  <div style={{ marginTop: 10, background: "#f8f9fa", padding: 10, borderRadius: 4 }}>
-                    <strong>Team Comments:</strong>
-                    {inc.comments.map((c) => (
-                      <div key={c.id} style={{ marginTop: 8, fontSize: 13 }}>
-                        <strong>{c.user}:</strong> {c.comment}
-                        <span style={{ fontSize: 11, color: "#7f8c8d", marginLeft: 10 }}>
-                          {new Date(c.timestamp).toLocaleString()}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                {/* Add Comment */}
-                <div style={{ marginTop: 10, display: "flex", gap: 10 }}>
-                  <input
-                    type="text"
-                    placeholder="Your name"
-                    value={userName}
-                    onChange={(e) => setUserName(e.target.value)}
-                    style={{ width: 150, padding: 8, borderRadius: 4, border: "1px solid #bdc3c7", fontSize: 12 }}
-                  />
-                  <input
-                    type="text"
-                    placeholder="Add a comment or action note..."
-                    value={selectedIncident === inc.id ? newComment : ""}
-                    onFocus={() => setSelectedIncident(inc.id)}
-                    onChange={(e) => setNewComment(e.target.value)}
-                    style={{ flex: 1, padding: 8, borderRadius: 4, border: "1px solid #bdc3c7", fontSize: 12 }}
-                  />
-                  <button 
-                    onClick={() => handleAddComment(inc.id)}
-                    style={{ 
-                      padding: "8px 15px", 
-                      background: "#3498db", 
-                      color: "white", 
-                      border: "none", 
-                      borderRadius: 4,
-                      cursor: "pointer",
-                      fontSize: 12
-                    }}
-                  >
-                    Comment
-                  </button>
-                </div>
-              </div>
-            ))}
+        {/* Trending Keywords */}
+        {keywords.length > 0 && (
+          <div style={{ 
+            background: "rgba(255,255,255,0.95)", 
+            padding: 30, 
+            borderRadius: 20, 
+            marginBottom: 24, 
+            boxShadow: "0 10px 40px rgba(0,0,0,0.2)" 
+          }}>
+            <h3 style={{ margin: "0 0 20px", fontSize: 22, fontWeight: 700, color: "#1e293b" }}>
+              🔥 Trending Keywords (Negative Posts)
+            </h3>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
+              {keywords.map((kw, i) => (
+                <span 
+                  key={i} 
+                  style={{ 
+                    background: "linear-gradient(135deg, #ef4444 0%, #dc2626 100%)",
+                    color: "white", 
+                    padding: "10px 20px", 
+                    borderRadius: 50,
+                    fontSize: 14,
+                    fontWeight: 600,
+                    boxShadow: "0 4px 15px rgba(239,68,68,0.3)",
+                    transition: "transform 0.2s ease"
+                  }}
+                >
+                  {kw}
+                </span>
+              ))}
+            </div>
           </div>
         )}
-      </div>
 
-      {/* Recent Posts */}
-      <div style={{ background: "white", padding: 20, borderRadius: 8, boxShadow: "0 2px 4px rgba(0,0,0,0.1)" }}>
-        <h3>💬 Recent Posts ({posts.length})</h3>
-        <div style={{ maxHeight: 400, overflowY: "auto" }}>
-          {posts.map(p => {
-            const sentimentColors = {
-              positive: "#2ecc71",
-              neutral: "#f1c40f",
-              negative: "#e74c3c"
-            };
-            
-            return (
-              <div 
-                key={p.id} 
-                style={{ 
-                  padding: 10, 
-                  marginBottom: 10, 
-                  borderLeft: `4px solid ${sentimentColors[p.sentiment]}`,
-                  background: "#f8f9fa",
-                  borderRadius: 4
-                }}
-              >
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "start" }}>
-                  <div style={{ flex: 1 }}>
+        {/* Incidents Section */}
+        <div style={{ 
+          background: "rgba(255,255,255,0.95)", 
+          padding: 30, 
+          borderRadius: 20, 
+          marginBottom: 24, 
+          boxShadow: "0 10px 40px rgba(0,0,0,0.2)" 
+        }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
+            <h3 style={{ margin: 0, fontSize: 22, fontWeight: 700, color: "#1e293b" }}>
+              🚨 Detected Incidents ({incidents.length})
+            </h3>
+            <button 
+              onClick={handleDetectIncidents}
+              style={{ 
+                padding: "12px 24px",
+                background: "linear-gradient(135deg, #f59e0b 0%, #d97706 100%)",
+                color: "white", 
+                border: "none", 
+                borderRadius: 12,
+                cursor: "pointer",
+                fontWeight: 600,
+                fontSize: 14,
+                boxShadow: "0 4px 15px rgba(245,158,11,0.4)",
+                transition: "transform 0.2s ease"
+              }}
+            >
+              🔍 Detect New Incidents
+            </button>
+          </div>
+          
+          {incidents.length === 0 ? (
+            <div style={{ 
+              textAlign: "center", 
+              padding: "60px 20px",
+              color: "#64748b"
+            }}>
+              <div style={{ fontSize: 72, marginBottom: 16 }}>🎉</div>
+              <div style={{ fontSize: 20, fontWeight: 600, marginBottom: 8 }}>No incidents detected</div>
+              <div style={{ fontSize: 15 }}>Everything looks good!</div>
+            </div>
+          ) : (
+            <div>
+              {incidents.map((inc) => (
+                <div 
+                  key={inc.id} 
+                  style={{ 
+                    border: `3px solid ${getSeverityColor(inc.severity)}`,
+                    borderRadius: 16,
+                    padding: 20,
+                    marginBottom: 16,
+                    background: inc.status === "closed" ? "#f8fafc" : "white",
+                    boxShadow: "0 4px 12px rgba(0,0,0,0.08)"
+                  }}
+                >
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "start" }}>
+                    <div>
+                      <h4 style={{ margin: 0, color: getSeverityColor(inc.severity), fontSize: 18, fontWeight: 700 }}>
+                        Severity: {inc.severity} | Volume: {inc.negative_volume} negative posts
+                      </h4>
+                      <p style={{ fontSize: 13, color: "#64748b", margin: "8px 0 0" }}>
+                        Detected: {new Date(inc.detected_at).toLocaleString()} | Status: {inc.status.toUpperCase()}
+                      </p>
+                    </div>
+                    {inc.status === "open" && (
+                      <button 
+                        onClick={() => handleCloseIncident(inc.id)}
+                        style={{ 
+                          padding: "8px 20px",
+                          background: "linear-gradient(135deg, #10b981 0%, #059669 100%)",
+                          color: "white", 
+                          border: "none", 
+                          borderRadius: 10,
+                          cursor: "pointer",
+                          fontWeight: 600,
+                          fontSize: 13,
+                          boxShadow: "0 4px 12px rgba(16,185,129,0.3)"
+                        }}
+                      >
+                        ✓ Close
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Sample Posts */}
+                  {inc.sample_posts && inc.sample_posts.length > 0 && (
+                    <div style={{ marginTop: 15, padding: 15, background: "#f8fafc", borderRadius: 10 }}>
+                      <strong style={{ fontSize: 14, color: "#1e293b" }}>Sample Posts:</strong>
+                      <ul style={{ margin: "10px 0 0", paddingLeft: 20 }}>
+                        {inc.sample_posts.slice(0, 3).map((post) => (
+                          <li key={post.id} style={{ fontSize: 13, color: "#475569", marginBottom: 8, lineHeight: 1.6 }}>
+                            "{post.text}"
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  {/* Comments */}
+                  {inc.comments && inc.comments.length > 0 && (
+                    <div style={{ marginTop: 15, background: "#f1f5f9", padding: 15, borderRadius: 10 }}>
+                      <strong style={{ fontSize: 14, color: "#1e293b" }}>Team Comments:</strong>
+                      {inc.comments.map((c) => (
+                        <div key={c.id} style={{ marginTop: 10, fontSize: 13, color: "#475569" }}>
+                          <strong>{c.user}:</strong> {c.comment}
+                          <span style={{ fontSize: 12, color: "#94a3b8", marginLeft: 10 }}>
+                            {new Date(c.timestamp).toLocaleString()}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Add Comment */}
+                  <div style={{ marginTop: 15, display: "flex", gap: 10 }}>
+                    <input
+                      type="text"
+                      placeholder="Your name"
+                      value={userName}
+                      onChange={(e) => setUserName(e.target.value)}
+                      style={{ 
+                        width: 160, 
+                        padding: "10px 14px", 
+                        borderRadius: 10, 
+                        border: "2px solid #e2e8f0", 
+                        fontSize: 13,
+                        outline: "none"
+                      }}
+                    />
+                    <input
+                      type="text"
+                      placeholder="Add a comment or action note..."
+                      value={selectedIncident === inc.id ? newComment : ""}
+                      onFocus={() => setSelectedIncident(inc.id)}
+                      onChange={(e) => setNewComment(e.target.value)}
+                      style={{ 
+                        flex: 1, 
+                        padding: "10px 14px", 
+                        borderRadius: 10, 
+                        border: "2px solid #e2e8f0", 
+                        fontSize: 13,
+                        outline: "none"
+                      }}
+                    />
+                    <button 
+                      onClick={() => handleAddComment(inc.id)}
+                      style={{ 
+                        padding: "10px 24px",
+                        background: "linear-gradient(135deg, #667eea 0%, #764ba2 100%)",
+                        color: "white", 
+                        border: "none", 
+                        borderRadius: 10,
+                        cursor: "pointer",
+                        fontWeight: 600,
+                        fontSize: 13,
+                        boxShadow: "0 4px 12px rgba(102,126,234,0.3)"
+                      }}
+                    >
+                      Comment
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Recent Posts */}
+        <div style={{ 
+          background: "rgba(255,255,255,0.95)", 
+          padding: 30, 
+          borderRadius: 20, 
+          boxShadow: "0 10px 40px rgba(0,0,0,0.2)" 
+        }}>
+          <h3 style={{ margin: "0 0 20px", fontSize: 22, fontWeight: 700, color: "#1e293b" }}>
+            💬 Recent Posts ({posts.length})
+          </h3>
+          <div style={{ maxHeight: 500, overflowY: "auto", paddingRight: 10 }}>
+            {posts.map(p => {
+              const sentimentConfig = {
+                positive: { color: "#10b981", emoji: "😊", bg: "#d1fae5", border: "#10b981" },
+                neutral: { color: "#fbbf24", emoji: "😐", bg: "#fef3c7", border: "#fbbf24" },
+                negative: { color: "#ef4444", emoji: "😞", bg: "#fee2e2", border: "#ef4444" }
+              };
+              const config = sentimentConfig[p.sentiment];
+              
+              return (
+                <div 
+                  key={p.id} 
+                  style={{ 
+                    padding: 18,
+                    marginBottom: 12, 
+                    borderLeft: `4px solid ${config.border}`,
+                    background: config.bg,
+                    borderRadius: 12,
+                    transition: "all 0.2s ease"
+                  }}
+                >
+                  <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10 }}>
+                    <span style={{ fontSize: 22 }}>{config.emoji}</span>
                     <span 
                       style={{ 
-                        background: sentimentColors[p.sentiment],
+                        background: config.color,
                         color: "white",
-                        padding: "2px 8px",
-                        borderRadius: 3,
+                        padding: "4px 12px",
+                        borderRadius: 6,
                         fontSize: 11,
-                        fontWeight: "bold",
-                        marginRight: 10
+                        fontWeight: 700,
+                        letterSpacing: 0.5
                       }}
                     >
                       {p.sentiment.toUpperCase()}
                     </span>
-                    <span style={{ fontSize: 11, color: "#7f8c8d" }}>
-                      {p.source} • {new Date(p.timestamp).toLocaleString()} • 
-                      Confidence: {(p.confidence * 100).toFixed(1)}%
+                    <span style={{ fontSize: 13, color: "#64748b" }}>
+                      {p.source} • {new Date(p.timestamp).toLocaleString()}
                     </span>
-                    <p style={{ margin: "5px 0 0 0", color: "#34495e" }}>{p.text}</p>
+                    <span style={{ 
+                      marginLeft: "auto",
+                      fontSize: 12,
+                      color: "#64748b",
+                      background: "white",
+                      padding: "4px 10px",
+                      borderRadius: 6,
+                      fontWeight: 600
+                    }}>
+                      {(p.confidence * 100).toFixed(0)}% confidence
+                    </span>
                   </div>
+                  <p style={{ margin: 0, color: "#1e293b", fontSize: 15, lineHeight: 1.6 }}>
+                    {p.text}
+                  </p>
                 </div>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
         </div>
       </div>
     </div>
