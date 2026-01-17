@@ -1,6 +1,9 @@
 from transformers import pipeline
 
-model = pipeline("sentiment-analysis")
+model = pipeline(
+    "sentiment-analysis",
+    framework="pt"
+)
 
 def analyze_sentiment(text):
     result = model(text)[0]
